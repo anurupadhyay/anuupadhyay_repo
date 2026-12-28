@@ -1,2 +1,1 @@
-create table my_table 
-(id int)
+SELECT 1;
