@@ -4,33 +4,61 @@ name: MY_DB
 
 # Controls when the workflow will run
 on:
-  # Triggers the workflow on push or pull request events but only for the "main" branch
   push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
-
-  # Allows you to run this workflow manually from the Actions tab
+    branches: 
+      - main
   workflow_dispatch:
 
-# A workflow run is made up of one or more jobs that can run sequentially or in parallel
-jobs:
-  # This workflow contains a single job called "build"
-  build:
-    # The type of runner that the job will run on
-    runs-on: ubuntu-latest
 
-    # Steps represent a sequence of tasks that will be executed as part of the job
+
+jobs:
+  run-modified-sql:
+    runs-on: ubuntu-latest
+    environment: MY_DB
+
+   
     steps:
-      # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v2
+        with:
+          fetch-depth: 0  
 
       # Runs a single command using the runners shell
-      - name: Run a one-line script
-        run: echo Hello, world!
+      - name:   Install required packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget
+          sudo apt-get install -y openssl libssl-dev
+
 
       # Runs a set of commands using the runners shell
-      - name: Run a multi-line script
+      - name: Install SnowSQL
         run: |
-          echo Add other actions to build,
-          echo test, and deploy your project.
+          curl -O https://sfc-repo.snowflakecomputing.com/snowsql/bootstrap/1.2/linux_x86_64/snowsql-1.2.24-linux_x86_64.bash
+          SNOWSQL_DEST=~/bin SNOWSQL_LOGIN_SHELL=~/.profile bash snowsql-1.2.24-linux_x86_64.bash
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      - name: Set up Snowsql Config File
+        env:
+          SNOW_ACCOUNT: ${{ secrets.SNOW_ACCOUNT }}
+          SNOW_USER: ${{ secrets.SNOW_USER }}
+          SNOW_PASSWORD: ${{ secrets.SNOW_PASSWORD }}
+          SNOW_WAREHOUSE: ${{ secrets.SNOW_WAREHOUSE }}
+          SNOW_DATABASE: ${{ secrets.SNOW_DATABASE }}
+          SNOW_ROLE: ${{ secrets.SNOWROLE }}
+
+        run: |
+          mkdir -p $HOME/.snowsql
+          echo "[connections.snowflake_connect]" > $HOME/.snowsql/config
+          echo "accountname = $SNOW_ACCOUNT" >> $HOME/.snowsql/config
+          echo "username = $SNOW_USER" >> $HOME/.snowsql/config
+          echo "password = $SNOW_PASSWORD" >> $HOME/.snowsql/config
+          echo "warehouse = $SNOW_WAREHOUSE" >> $HOME/.snowsql/config
+          echo "database = $SNOW_DATABASE" >> $HOME/.snowsql/config
+          echo "role = $SNOW_ROLE" >> $HOME/.snowsql/config
+
+      - name: Test SnowSQL Connection
+        env:
+          SNOW_PASSWORD: ${{ secrets.SNOW_PASSWORD }}
+        run: |
+          snowsql -c snowflake_connect 
