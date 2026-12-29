@@ -89,14 +89,12 @@ jobs:
       - name: Execute SQL Files on Snowflake
         if: env.sql_files != ''
         env:
-          SF_WH_DATA_LOAD: ${{ secrets.SF_WH_DATA_LOAD }}  # New Warehouse secret
-          SF_DATABASE: ${{ secrets.SF_DATABASE }}  # New database secret
-          SF_WH_LOGILITY_DATA_LOAD: ${{ secrets.SF_WH_LOGILITY_DATA_LOAD }} # New Logility warehouse secret
-          SF_WH_DATA_LOAD_LARGE: ${{ secrets.SF_WH_DATA_LOAD_LARGE }} # New warehouse secret
-          SNOWSQL_PRIVATE_KEY_PASSPHRASE: ${{ secrets.SF_PRIVATE_KEY_PASSPHRASE }}
-          AZ_SELF_MANAGED_ADF_NAME: ${{ secrets.AZ_SELF_MANAGED_ADF_NAME }}
-          AZ_SELF_MANAGED_ADF_RG: ${{ secrets.AZ_SELF_MANAGED_ADF_RESOURCE_GROUP }}
-          AZ_SELF_MANAGED_SUB_ID: ${{ secrets.AZ_SELF_MANAGED_SUBSCRIPTION_ID }}
+          SNOW_ACCOUNT: ${{ secrets.SNOW_ACCOUNT }}
+          SNOW_USER: ${{ secrets.SNOW_USER }}
+          SNOW_PASSWORD: ${{ secrets.SNOW_PASSWORD }}
+          SNOW_WAREHOUSE: ${{ secrets.SNOW_WAREHOUSE }}
+          SNOW_DATABASE: ${{ secrets.SNOW_DATABASE }}
+          SNOW_ROLE: ${{ secrets.SNOW_ROLE }}
         run: |
           set +e
           failed=0
@@ -110,13 +108,12 @@ jobs:
 
             # Replace placeholders with the actual environment variable values
            
-            sed -i "s|{{ env_var('SF_WH_DATA_LOAD') }}|$SF_WH_DATA_LOAD|g" "$temp_sql_file"
-            sed -i "s|{{ env_var('SF_DATABASE') }}|$SF_DATABASE|g" "$temp_sql_file"
-            sed -i "s|{{ env_var('SF_WH_LOGILITY_DATA_LOAD') }}|$SF_WH_LOGILITY_DATA_LOAD|g" "$temp_sql_file"
-            sed -i "s|{{ env_var('SF_WH_DATA_LOAD_LARGE') }}|$SF_WH_DATA_LOAD_LARGE|g" "$temp_sql_file"
-            sed -i "s|{{ env_var('AZ_SELF_MANAGED_ADF_NAME') }}|$AZ_SELF_MANAGED_ADF_NAME|g" "$temp_sql_file"
-            sed -i "s|{{ env_var('AZ_SELF_MANAGED_ADF_RG') }}|$AZ_SELF_MANAGED_ADF_RG|g" "$temp_sql_file"
-            sed -i "s|{{ env_var('AZ_SELF_MANAGED_SUB_ID') }}|$AZ_SELF_MANAGED_SUB_ID|g" "$temp_sql_file"
+            sed -i "s|{{ env_var('SNOW_ACCOUNT') }}|$SNOW_ACCOUNT|g" "$temp_sql_file"
+            sed -i "s|{{ env_var('SNOW_USER') }}|$SNOW_USER|g" "$temp_sql_file"
+            sed -i "s|{{ env_var('SNOW_PASSWORD') }}|$SNOW_PASSWORD|g" "$temp_sql_file"
+            sed -i "s|{{ env_var('SNOW_WAREHOUSE') }}|$SNOW_WAREHOUSE|g" "$temp_sql_file"
+            sed -i "s|{{ env_var('SNOW_DATABASE') }}|$SNOW_DATABASE|g" "$temp_sql_file"
+            sed -i "s|{{ env_var('SNOW_ROLE') }}|$SNOW_ROLE|g" "$temp_sql_file"
 
 
             
