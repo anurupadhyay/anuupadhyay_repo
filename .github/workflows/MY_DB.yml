@@ -60,3 +60,87 @@ jobs:
         run: |
           snowsql -c snowflake_connect \
             -q "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA(), CURRENT_ROLE();"
+
+      - name: Detect Modified SQL Files
+        id: modified_files
+        run: |
+          PREV_COMMIT=$(git rev-parse HEAD^)
+          CURRENT_COMMIT=$(git rev-parse HEAD)
+          echo "Previous commit: $PREV_COMMIT"
+          echo "Current commit: $CURRENT_COMMIT"
+
+          #git diff --name-only --diff-filter=ACMRT $PREV_COMMIT $CURRENT_COMMIT -- '*.sql' > modified_sql_files.txt
+           git diff --name-only --diff-filter=ACMRT $PREV_COMMIT $CURRENT_COMMIT -- '*.sql' ':!.github/workflows/*' > modified_sql_files.txt
+
+          if [ -s modified_sql_files.txt ]; then
+            sql_files=$(cat modified_sql_files.txt | tr '\n' ' ')
+            echo "sql_files=$sql_files" >> $GITHUB_ENV
+          else
+            echo "No SQL files modified."
+            echo "sql_files=" >> $GITHUB_ENV
+          fi
+
+      # Step 7: Print the output of the previous step
+      - name: Print Modified SQL Files
+        run: |
+          echo "The modified SQL files are: ${{ env.sql_files }}"
+
+      # Step 8: Replace placeholders with secrets and execute each modified SQL file on Snowflake
+      - name: Execute SQL Files on Snowflake
+        if: env.sql_files != ''
+        env:
+          SF_WH_DATA_LOAD: ${{ secrets.SF_WH_DATA_LOAD }}  # New Warehouse secret
+          SF_DATABASE: ${{ secrets.SF_DATABASE }}  # New database secret
+          SF_WH_LOGILITY_DATA_LOAD: ${{ secrets.SF_WH_LOGILITY_DATA_LOAD }} # New Logility warehouse secret
+          SF_WH_DATA_LOAD_LARGE: ${{ secrets.SF_WH_DATA_LOAD_LARGE }} # New warehouse secret
+          SNOWSQL_PRIVATE_KEY_PASSPHRASE: ${{ secrets.SF_PRIVATE_KEY_PASSPHRASE }}
+          AZ_SELF_MANAGED_ADF_NAME: ${{ secrets.AZ_SELF_MANAGED_ADF_NAME }}
+          AZ_SELF_MANAGED_ADF_RG: ${{ secrets.AZ_SELF_MANAGED_ADF_RESOURCE_GROUP }}
+          AZ_SELF_MANAGED_SUB_ID: ${{ secrets.AZ_SELF_MANAGED_SUBSCRIPTION_ID }}
+        run: |
+          set +e
+          failed=0
+
+          while read sql_file; do
+            echo "Preparing $sql_file for execution..."
+
+            # Create a temporary file
+            temp_sql_file="${sql_file}.tmp"
+            cp "$sql_file" "$temp_sql_file"
+
+            # Replace placeholders with the actual environment variable values
+           
+            sed -i "s|{{ env_var('SF_WH_DATA_LOAD') }}|$SF_WH_DATA_LOAD|g" "$temp_sql_file"
+            sed -i "s|{{ env_var('SF_DATABASE') }}|$SF_DATABASE|g" "$temp_sql_file"
+            sed -i "s|{{ env_var('SF_WH_LOGILITY_DATA_LOAD') }}|$SF_WH_LOGILITY_DATA_LOAD|g" "$temp_sql_file"
+            sed -i "s|{{ env_var('SF_WH_DATA_LOAD_LARGE') }}|$SF_WH_DATA_LOAD_LARGE|g" "$temp_sql_file"
+            sed -i "s|{{ env_var('AZ_SELF_MANAGED_ADF_NAME') }}|$AZ_SELF_MANAGED_ADF_NAME|g" "$temp_sql_file"
+            sed -i "s|{{ env_var('AZ_SELF_MANAGED_ADF_RG') }}|$AZ_SELF_MANAGED_ADF_RG|g" "$temp_sql_file"
+            sed -i "s|{{ env_var('AZ_SELF_MANAGED_SUB_ID') }}|$AZ_SELF_MANAGED_SUB_ID|g" "$temp_sql_file"
+
+
+            
+            output=$(snowsql -c snowflake_connect -f "$temp_sql_file" -o log_level=DEBUG 2>&1)
+            exit_status=$?
+
+            if echo "$output" | grep -E -i "(SQL compilation error|error|suspend|suspended|failed|Invalid predecessor|unable to update)" || [ $exit_status -ne 0 ]; then
+              echo "Execution of $sql_file failed with exit code $exit_status."
+              failed=1
+            else
+              echo "$sql_file executed successfully."
+            fi
+
+            rm -f "$temp_sql_file"
+          done < modified_sql_files.txt
+
+          if [ $failed -ne 0 ]; then
+            echo "One or more SQL files failed. Marking the workflow as failed."
+            exit 1
+          else
+            echo "All SQL files executed successfully."
+          fi
+
+      # Step 9: Clean Up (optional)
+      - name: Clean Up
+        run: |
+          rm -f snowsql-1.2.9-linux_x86_64.bash
